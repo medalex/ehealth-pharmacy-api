@@ -9,10 +9,20 @@ public static class PharmacyEndpoints
 {
     public static void Map(WebApplication app)
     {
-        var group = app.MapGroup("/api/prescriptions").WithTags("Pharmacy");
+        // The pharmacy's own application, signed in (see UiAccessToken); /receive and /status are open, below.
+        var group = app.MapGroup("/api/prescriptions").WithTags("Pharmacy")
+            .RequireAuthorization(UiAccessToken.Policy);
 
         group.MapGet("/", async (AppDbContext db) =>
             await db.Prescriptions.OrderByDescending(p => p.ReceivedAt).ToListAsync());
+
+        // Open, for the demo monitor: where each proof (stmtHash) stands in the pharmacy, and when. Nothing
+        // about the patient, the drug or the proof itself.
+        group.MapGet("/status", async (AppDbContext db) =>
+            await db.Prescriptions.OrderByDescending(p => p.ReceivedAt)
+                .Select(p => new { p.StmtHash, p.Status, p.ReceivedAt, p.VerifiedAt, p.DispensedAt })
+                .ToListAsync())
+            .AllowAnonymous();
 
         group.MapGet("/{id:guid}", async (Guid id, AppDbContext db) =>
             await db.Prescriptions.FindAsync(id) is { } p
@@ -40,7 +50,10 @@ public static class PharmacyEndpoints
             await db.SaveChangesAsync();
 
             return Results.Created($"/api/prescriptions/{prescription.Id}", prescription);
-        });
+        })
+        // Open: the hospital's application sends here from the doctor's browser, which holds no pharmacy
+        // sign-in. What is received is only a claim; it is dispensed only when its proof passes /verify.
+        .AllowAnonymous();
 
         // Re-verify ZKP proof locally; sets status to Verified or Rejected
         group.MapPost("/{id:guid}/verify", async (

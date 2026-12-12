@@ -1,4 +1,6 @@
 using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using EHealth.Pharmacy.Data;
@@ -48,6 +50,18 @@ public class TestFactory : WebApplicationFactory<Program>
             services.ConfigureAll<HttpClientFactoryOptions>(o =>
                 o.HttpMessageHandlerBuilderActions.Add(b => b.PrimaryHandler = new UpstreamStub()));
         });
+    }
+
+    // A client signed in as a seeded staff member (demo password), sending its access token with every request.
+    public HttpClient CreateSignedInClient(string login = "o.harris")
+    {
+        var client = CreateClient();
+        var response = client.PostAsJsonAsync("/auth/login", new { login, password = "demo" }).GetAwaiter().GetResult();
+        response.EnsureSuccessStatusCode();
+        var token = response.Content.ReadFromJsonAsync<JsonElement>().GetAwaiter().GetResult()
+            .GetProperty("accessToken").GetString();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return client;
     }
 
     // Nothing is seeded, and /verify needs the on-chain verifier, so a prescription that has to

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using EHealth.Pharmacy.Models;
 using EHealth.Pharmacy.Api.Tests.Helpers;
 
@@ -8,13 +9,15 @@ namespace EHealth.Pharmacy.Api.Tests;
 public class PharmacyEndpointsTests : IDisposable
 {
     private readonly TestFactory _factory = new();
-    private readonly HttpClient _client;
+    private readonly HttpClient _client;   // the hospital's application: not signed in to the pharmacy
+    private readonly HttpClient _staff;    // the pharmacy's application, signed in
 
     private static readonly Guid Pat1 = Guid.Parse("00000000-0000-0000-0000-000000000001");
 
     public PharmacyEndpointsTests()
     {
         _client = _factory.CreateClient();
+        _staff = _factory.CreateSignedInClient();
     }
 
     // Nothing is seeded — prescriptions arrive from the hospital during the demo — so every
@@ -41,7 +44,7 @@ public class PharmacyEndpointsTests : IDisposable
     [Fact]
     public async Task GetAll_EnsuresNoSeededRecords()
     {
-        var response = await _client.GetAsync("/api/prescriptions");
+        var response = await _staff.GetAsync("/api/prescriptions");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var list = await response.Content.ReadFromJsonAsync<List<ReceivedPrescription>>(TestFactory.Json);
@@ -54,7 +57,7 @@ public class PharmacyEndpointsTests : IDisposable
     {
         var created = await Receive();
 
-        var response = await _client.GetAsync($"/api/prescriptions/{created.Id}");
+        var response = await _staff.GetAsync($"/api/prescriptions/{created.Id}");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var p = await response.Content.ReadFromJsonAsync<ReceivedPrescription>(TestFactory.Json);
@@ -64,7 +67,7 @@ public class PharmacyEndpointsTests : IDisposable
     [Fact]
     public async Task GetById_UnknownId_ReturnsNotFound()
     {
-        var response = await _client.GetAsync($"/api/prescriptions/{Guid.NewGuid()}");
+        var response = await _staff.GetAsync($"/api/prescriptions/{Guid.NewGuid()}");
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
@@ -86,7 +89,7 @@ public class PharmacyEndpointsTests : IDisposable
     {
         var created = await Receive(drugId: 4, drugName: "Aspirin", stmtHash: "0xtest002");
 
-        var dispense = await _client.PostAsync($"/api/prescriptions/{created.Id}/dispense", null);
+        var dispense = await _staff.PostAsync($"/api/prescriptions/{created.Id}/dispense", null);
 
         Assert.Equal(HttpStatusCode.BadRequest, dispense.StatusCode);
     }
@@ -111,7 +114,7 @@ public class PharmacyEndpointsTests : IDisposable
         };
         await _factory.SeedAsync(verified);
 
-        var response = await _client.PostAsync($"/api/prescriptions/{verified.Id}/dispense", null);
+        var response = await _staff.PostAsync($"/api/prescriptions/{verified.Id}/dispense", null);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
@@ -119,9 +122,26 @@ public class PharmacyEndpointsTests : IDisposable
     [Fact]
     public async Task Dispense_UnknownId_ReturnsNotFound()
     {
-        var response = await _client.PostAsync($"/api/prescriptions/{Guid.NewGuid()}/dispense", null);
+        var response = await _staff.PostAsync($"/api/prescriptions/{Guid.NewGuid()}/dispense", null);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Status_IsOpen_AndTellsNothingAboutPatientDrugOrProof()
+    {
+        var created = await Receive(stmtHash: "0xtest004");
+
+        var response = await _client.GetAsync("/api/prescriptions/status");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var entry = Assert.Single(await response.Content.ReadFromJsonAsync<List<JsonElement>>() ?? []);
+        Assert.Equal("0xtest004", entry.GetProperty("stmtHash").GetString());
+        Assert.Equal("Received", entry.GetProperty("status").GetString());
+        Assert.Equal(
+            ["dispensedAt", "receivedAt", "status", "stmtHash", "verifiedAt"],
+            entry.EnumerateObject().Select(p => p.Name).Order());
+        Assert.DoesNotContain(created.PatientId.ToString(), await response.Content.ReadAsStringAsync());
     }
 
     public void Dispose() => _factory.Dispose();
