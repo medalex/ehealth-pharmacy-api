@@ -34,6 +34,9 @@ app.UseSwaggerUI(c => c.SwaggerEndpoint("/swagger/v1/swagger.json", "Pharmacy AP
 
 PharmacyEndpoints.Map(app);
 
+// Liveness for the demo monitor: open, says only that the service answers.
+app.MapGet("/health", () => Results.Ok(new { status = "ok" })).WithTags("Health");
+
 app.Run();
 
 public partial class Program { }
