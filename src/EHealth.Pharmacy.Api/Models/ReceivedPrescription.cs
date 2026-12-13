@@ -12,7 +12,7 @@ public class ReceivedPrescription
     public string Dosage { get; set; } = default!;
 
     // Anonymous patient reference — no PII, used for audit trail only
-    public Guid PatientId { get; set; }
+    public string PatientId { get; set; } = default!;
 
     // ZKP proof bundle from hospital
     public string StmtHash { get; set; } = default!;

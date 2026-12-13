@@ -31,6 +31,9 @@ public static class PharmacyEndpoints
 
         group.MapPost("/receive", async (ReceivePrescriptionRequest req, AppDbContext db) =>
         {
+            if (!PatientDid.IsValid(req.PatientId))
+                return Results.BadRequest(new { error = $"PatientId must be a DID {PatientDid.Prefix}<uuid>" });
+
             var prescription = new ReceivedPrescription
             {
                 Id = Guid.NewGuid(),
@@ -212,7 +215,7 @@ public static class PharmacyEndpoints
     // (credential registry root, drug formulary, contraindication-closure root) and the
     // patient's current DKG record roots (allergy + lab), pinning every public input.
     private static async Task<bool> PinPublicSignalsToGovernance(
-        JsonElement publicSignals, Guid patientId, IHttpClientFactory http, IConfiguration config)
+        JsonElement publicSignals, string patientId, IHttpClientFactory http, IConfiguration config)
     {
         try
         {
@@ -257,7 +260,7 @@ public static class PharmacyEndpoints
     }
 
     private record ReceivePrescriptionRequest(
-        int DrugId, string DrugName, string Dosage, Guid PatientId,
+        int DrugId, string DrugName, string Dosage, string PatientId,
         string StmtHash, string ProofJson, string PublicSignalsJson, bool Outcome);
 
     private record VerifyResult(bool Verified);

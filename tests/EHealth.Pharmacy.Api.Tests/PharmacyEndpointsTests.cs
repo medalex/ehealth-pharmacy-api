@@ -12,7 +12,7 @@ public class PharmacyEndpointsTests : IDisposable
     private readonly HttpClient _client;   // the hospital's application: not signed in to the pharmacy
     private readonly HttpClient _staff;    // the pharmacy's application, signed in
 
-    private static readonly Guid Pat1 = Guid.Parse("00000000-0000-0000-0000-000000000001");
+    private const string Pat1 = "did:mfssia:patient:00000000-0000-0000-0000-000000000001";
 
     public PharmacyEndpointsTests()
     {
