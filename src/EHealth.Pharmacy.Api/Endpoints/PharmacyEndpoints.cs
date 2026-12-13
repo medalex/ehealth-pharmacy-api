@@ -229,8 +229,9 @@ public static class PharmacyEndpoints
             {
                 ($"{mfssiaUrl}/physician-registry/merkle-root", "root", IdxValidCredentialRoot),
                 ($"{mfssiaUrl}/contraindication/root", "contraindicationRoot", IdxContraindicationRoot),
-                ($"{mfssiaUrl}/patient-record/{patientId}/proof", "patientRecordRoot", IdxPatientRecordRoot),
-                ($"{mfssiaUrl}/lab-record/{patientId}", "labRecordRoot", IdxLabRecordRoot),
+                // The patient's roots alone (MFSSIA gives the proofs themselves only to a doctor).
+                ($"{mfssiaUrl}/patient-record/{patientId}/root", "patientRecordRoot", IdxPatientRecordRoot),
+                ($"{mfssiaUrl}/lab-record/{patientId}/root", "labRecordRoot", IdxLabRecordRoot),
             };
 
             foreach (var (url, property, index) in pinned)
